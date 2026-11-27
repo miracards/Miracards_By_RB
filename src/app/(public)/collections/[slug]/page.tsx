@@ -52,6 +52,16 @@ const SLUG_SEO: Record<string, { title: string; description: string; keywords: s
     description: "Animated video wedding invitations with custom caricatures, music, and WhatsApp sharing. Serving Ahmedabad, Vadodara, Gandhinagar, and international customers.",
     keywords: ["digital wedding invitation maker India", "video wedding invitation", "animated wedding invitation", "WhatsApp wedding video card", "digital wedding invitation Ahmedabad", "digital wedding invitation Vadodara", "digital wedding invitation Gandhinagar"],
   },
+  "satyanarayn-puja": {
+    title: "Satyanarayn Puja Invitation Cards & Designs | Mira Cards",
+    description: "Explore traditional Satyanarayn Puja invitation designs for your ceremony. Customize family and puja details, with service in Ahmedabad, Vadodara, Gandhinagar, and beyond.",
+    keywords: ["Satyanarayn Puja invitation cards", "Satyanarayan Puja invitation designs", "Satyanarayn Puja card India", "Satyanarayan Pooja invitations", "Satyanarayan Puja card Ahmedabad", "Satyanarayan Puja invitation Gujarat"],
+  },
+  upanayan: {
+    title: "Upanayan Invitation Cards & Designs | Mira Cards",
+    description: "Explore traditional invitation designs for your Upanayan ceremony. Customize family and event details, with service in Ahmedabad, Vadodara, Gandhinagar, and beyond.",
+    keywords: ["Upanayan invitation cards", "Upanayan ceremony invitations", "Upanayan card designs", "Janeu ceremony invitation cards", "Upanayan invitation Gujarat"],
+  },
 };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {

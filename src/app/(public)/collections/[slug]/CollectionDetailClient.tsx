@@ -35,6 +35,14 @@ const CATEGORY_META: Record<string, { subtitle: string; details: string[] }> = {
     subtitle: "Elegant traditional invitations for your new home",
     details: ["High-Definition digital designs", "Customizable details & music", "Traditional rangoli & kalash graphics", "Easy WhatsApp & social sharing"],
   },
+  "satyanarayn-puja": {
+    subtitle: "Traditional invitation designs for Satyanarayn Puja celebrations",
+    details: ["Traditional devotional artwork", "Customizable family and puja details", "Invitation designs for your ceremony", "Easy sharing with family and guests"],
+  },
+  upanayan: {
+    subtitle: "Traditional invitation designs for your Upanayan ceremony",
+    details: ["Traditional ceremony-inspired artwork", "Customizable family and event details", "Invitation designs for your celebration", "Easy sharing with family and guests"],
+  },
 };
 
 interface ClientProps {
@@ -108,7 +116,7 @@ export default function CollectionDetailClient({ slug }: ClientProps) {
             details: ["Customized details & names", "Premium materials & layouts", "Elegant finishes", "Dedicated designer support"],
           };
 
-          const mappedCards = imgs.map((img: any) => {
+          const mappedCards: CardDetailData[] = imgs.map((img: any) => {
             const isVideo = img.s3Url.endsWith(".mp4");
             return {
               code: img.code,
@@ -119,6 +127,12 @@ export default function CollectionDetailClient({ slug }: ClientProps) {
               category: img.subCategoryId ? subCatMap[img.subCategoryId.toString()] : undefined,
             };
           });
+
+          const designCode = new URLSearchParams(window.location.search).get("design");
+          const selectedDesign = mappedCards.find((card) => card.code === designCode);
+          if (selectedDesign) {
+            setSelectedCard(selectedDesign);
+          }
 
           setData({
             title: col.title,
@@ -163,13 +177,15 @@ export default function CollectionDetailClient({ slug }: ClientProps) {
 
   // ── Quick inquiry: save to DB then open WhatsApp ───────────────────────────
   async function handleInquire(card: any, collectionTitle: string) {
+    const productUrl = new URL(`/collections/${encodeURIComponent(slug)}`, window.location.origin);
+    productUrl.searchParams.set("design", card.code);
     const waText = encodeURIComponent(
       `Hi Mira Cards, I would like to inquire about this design:\n\n` +
       `✨ *Design Details:*\n` +
       `• *Collection:* ${collectionTitle}\n` +
       `• *Design:* ${card.title}\n` +
       `• *Code:* ${card.code}\n` +
-      `• *Product Link:* ${typeof window !== "undefined" ? window.location.href : ""}\n\n` +
+      `• *Product Link:* ${productUrl.toString()}\n\n` +
       `Looking forward to hearing from you!`
     );
     // Persist inquiry (no-wait — open WhatsApp immediately)
