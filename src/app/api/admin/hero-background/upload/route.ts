@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { NextRequest, NextResponse } from "next/server";
-import sharp from "sharp";
 import { requireAdminSession } from "@/lib/adminAuth";
 import { HERO_BACKGROUND_VARIANTS, type HeroBackgroundVariant } from "@/lib/heroBackgrounds";
+import { readImageDimensions, type SupportedImageFormat } from "@/lib/imageDimensions";
 
 export const runtime = "nodejs";
 
@@ -23,15 +23,14 @@ const FILE_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
 };
+const FILE_FORMATS: Record<string, SupportedImageFormat> = {
+  "image/jpeg": "jpeg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 
 function isVariant(value: FormDataEntryValue | null): value is HeroBackgroundVariant {
   return typeof value === "string" && HERO_BACKGROUND_VARIANTS.some(variant => variant.key === value);
-}
-
-async function inspectImage(file: File) {
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const metadata = await sharp(buffer).metadata();
-  return { buffer, metadata };
 }
 
 export async function POST(req: NextRequest) {
@@ -72,17 +71,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Image must be between 1 byte and 10 MB" }, { status: 400 });
   }
 
-  let image: Awaited<ReturnType<typeof inspectImage>>;
+  let buffer: Buffer;
   try {
-    image = await inspectImage(file);
+    buffer = Buffer.from(await file.arrayBuffer());
   } catch (imageError) {
-    console.error("Hero background image could not be processed:", imageError);
-    return NextResponse.json({ error: "Could not process this image. Try saving it again as JPG, PNG, or WebP." }, { status: 400 });
+    console.error("Hero background image could not be read:", imageError);
+    return NextResponse.json({ error: "Could not read this image. Try choosing it again." }, { status: 400 });
   }
 
-  const { buffer, metadata } = image;
-  if (!metadata?.width || !metadata.height) {
-    return NextResponse.json({ error: "Could not read the image dimensions" }, { status: 400 });
+  const image = readImageDimensions(buffer);
+  if (!image) {
+    return NextResponse.json({ error: "Could not read this image. Choose a valid JPG, PNG, or WebP." }, { status: 400 });
+  }
+  if (image.format !== FILE_FORMATS[file.type]) {
+    return NextResponse.json({ error: "The image contents do not match the selected file type." }, { status: 400 });
   }
 
   const key = `hero-backgrounds/${variant}-${randomUUID()}.${FILE_EXTENSIONS[file.type]}`;
@@ -106,8 +108,8 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     image: {
       url: `${S3_BASE}/${key}`,
-      width: metadata.width,
-      height: metadata.height,
+      width: image.width,
+      height: image.height,
     },
   });
 }
