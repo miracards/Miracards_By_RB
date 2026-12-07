@@ -288,6 +288,10 @@ export default function HeroBackgroundAdminPage() {
                     fill
                     unoptimized
                     sizes="(max-width: 760px) 100vw, 50vw"
+                    onError={() => setStatus({
+                      type: "error",
+                      message: `${variant.label} preview could not load from storage. Re-upload the image and try again.`,
+                    })}
                     style={{
                       objectFit: useCover ? "cover" : "contain",
                       objectPosition: variant.key === "desktop" ? "right center" : variant.key === "tabletLandscape" ? "80% center" : "center bottom",

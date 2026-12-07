@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "The image contents do not match the selected file type." }, { status: 400 });
   }
 
-  const key = `hero-backgrounds/${variant}-${randomUUID()}.${FILE_EXTENSIONS[file.type]}`;
+  const key = `collections/hero-backgrounds/${variant}-${randomUUID()}.${FILE_EXTENSIONS[file.type]}`;
   try {
     await s3.send(new PutObjectCommand({
       Bucket: BUCKET,
