@@ -5,6 +5,8 @@ import sharp from "sharp";
 import { requireAdminSession } from "@/lib/adminAuth";
 import { HERO_BACKGROUND_VARIANTS, type HeroBackgroundVariant } from "@/lib/heroBackgrounds";
 
+export const runtime = "nodejs";
+
 const s3 = new S3Client({
   region: process.env.AWS_REGION!,
   credentials: {
