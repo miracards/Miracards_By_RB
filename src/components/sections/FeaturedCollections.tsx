@@ -75,7 +75,7 @@ export default function FeaturedCollections() {
   if (loading) return <FeaturedCollectionsSkeleton />;
   return (
     <section className="featured-collections-section section" style={{ background: "var(--bg-secondary)", padding: "6rem 0" }}>
-      <div className="container">
+      <div className="container-fluid" style={{ maxWidth: "var(--max-width)", padding: "0 1rem", margin: "0 auto" }}>
         {/* Header Block */}
         <div
           className="featured-collections-header"
