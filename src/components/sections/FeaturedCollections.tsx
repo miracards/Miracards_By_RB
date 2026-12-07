@@ -29,7 +29,7 @@ export default function FeaturedCollections() {
   useEffect(() => {
     async function fetchFeatured() {
       try {
-        const res = await fetch("/api/collections", { cache: "force-cache" });
+        const res = await fetch("/api/collections", { cache: "no-store" });
         const data = (await res.json()) as { collections?: CollectionApiItem[] };
 
         if (data.collections) {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Plus, Edit2, Trash2, FolderOpen, Search, AlertCircle, Wand2 } from "lucide-react";
+import { Plus, Edit2, Trash2, FolderOpen, Search, AlertCircle, Wand2, ChevronUp, ChevronDown } from "lucide-react";
 
 const GOLD = "#C9A227";
 const NAVY = "#0B1D3A";
@@ -243,12 +243,15 @@ function Select({ label, value, onChange, options }: { label: string; value: str
 
 export default function CollectionsAdminPage() {
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [draftCollections, setDraftCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Collection | null>(null);
   const [form, setForm] = useState<FormData>(INITIAL_FORM);
   const [saving, setSaving] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderError, setOrderError] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState("");
   // Tracks auto-detected category so we can show the badge
@@ -259,6 +262,7 @@ export default function CollectionsAdminPage() {
     const res = await fetch("/api/admin/collections");
     const data = await res.json();
     setCollections(data.collections ?? []);
+    setDraftCollections(data.collections ?? []);
     setLoading(false);
   }, []);
 
@@ -275,7 +279,14 @@ export default function CollectionsAdminPage() {
     };
   }, [modalOpen, deleteId]);
 
-  const openAdd = () => { setEditing(null); setForm(INITIAL_FORM); setAutoDetected(null); setError(""); setModalOpen(true); };
+  const openAdd = () => {
+    const nextSortOrder = collections.reduce((max, collection) => Math.max(max, collection.sortOrder), -1) + 1;
+    setEditing(null);
+    setForm({ ...INITIAL_FORM, sortOrder: nextSortOrder });
+    setAutoDetected(null);
+    setError("");
+    setModalOpen(true);
+  };
   const openEdit = (c: Collection) => {
     setEditing(c);
     setForm({ slug: c.slug, title: c.title, description: c.description, type: c.type, style: c.style, menuCategory: c.menuCategory || "invitation-category", count: c.count, sortOrder: c.sortOrder });
@@ -304,16 +315,106 @@ export default function CollectionsAdminPage() {
     setDeleteId(null); fetchCollections();
   };
 
-  const filtered = collections.filter(c => c.title.toLowerCase().includes(search.toLowerCase()) || c.slug.includes(search.toLowerCase()));
+  const orderChanged = draftCollections.some((collection, index) => collections[index]?._id !== collection._id);
+  const filtered = draftCollections.filter(c => c.title.toLowerCase().includes(search.toLowerCase()) || c.slug.includes(search.toLowerCase()));
+
+  const moveCollection = (collectionId: string, direction: -1 | 1) => {
+    setDraftCollections(current => {
+      const index = current.findIndex(collection => collection._id === collectionId);
+      const targetIndex = index + direction;
+      if (index < 0 || targetIndex < 0 || targetIndex >= current.length) return current;
+
+      const next = [...current];
+      [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+      return next;
+    });
+    setOrderError("");
+  };
+
+  const discardOrder = () => {
+    setDraftCollections(collections);
+    setOrderError("");
+  };
+
+  const saveOrder = async () => {
+    if (!orderChanged || savingOrder) return;
+
+    setSavingOrder(true);
+    setOrderError("");
+    try {
+      const res = await fetch("/api/admin/collections/reorder", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ collectionIds: draftCollections.map(collection => collection._id) }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOrderError(data.error ?? "Failed to save collection order.");
+        return;
+      }
+      await fetchCollections();
+    } catch {
+      setOrderError("Could not save collection order. Please try again.");
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  const renderOrderButtons = (collection: Collection, index: number, compact = false) => {
+    const disabled = Boolean(search.trim()) || savingOrder;
+    const buttonStyle: React.CSSProperties = {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      width: compact ? 22 : 24,
+      height: compact ? 22 : 24,
+      padding: 0,
+      border: `1px solid ${BORDER}`,
+      borderRadius: 6,
+      background: "#FFF",
+      color: NAVY,
+      cursor: disabled ? "not-allowed" : "pointer",
+      opacity: disabled ? 0.45 : 1,
+    };
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 2, flexShrink: 0 }}>
+        <button
+          type="button"
+          aria-label={`Move ${collection.title} up`}
+          title={search.trim() ? "Clear search to reorder collections" : "Move up"}
+          disabled={disabled || index === 0}
+          onClick={() => moveCollection(collection._id, -1)}
+          style={{ ...buttonStyle, opacity: disabled || index === 0 ? 0.35 : 1 }}
+        >
+          <ChevronUp size={14} />
+        </button>
+        <button
+          type="button"
+          aria-label={`Move ${collection.title} down`}
+          title={search.trim() ? "Clear search to reorder collections" : "Move down"}
+          disabled={disabled || index === draftCollections.length - 1}
+          onClick={() => moveCollection(collection._id, 1)}
+          style={{ ...buttonStyle, opacity: disabled || index === draftCollections.length - 1 ? 0.35 : 1 }}
+        >
+          <ChevronDown size={14} />
+        </button>
+      </div>
+    );
+  };
 
   return (
-    <div className="admin-page-wrap" style={{ width: "100%", boxSizing: "border-box" }}>
+    <div className={`admin-page-wrap${orderChanged ? " has-order-draft" : ""}`} style={{ width: "100%", boxSizing: "border-box" }}>
       <style>{`
         .admin-page-wrap {
           padding: 32px;
         }
+        .admin-page-wrap.has-order-draft {
+          padding-bottom: 112px;
+        }
         @media (max-width: 768px) {
           .admin-page-wrap { padding: 16px !important; }
+          .admin-page-wrap.has-order-draft { padding-bottom: 112px !important; }
         }
         .premium-input {
           width: 100%;
@@ -379,6 +480,24 @@ export default function CollectionsAdminPage() {
         }
         .table-row { transition: background 0.15s ease; }
         .table-row:hover { background: #FCFAF7; }
+        .order-draft-bar {
+          position: fixed;
+          left: 260px;
+          right: 0;
+          bottom: 0;
+          z-index: 900;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          padding: 12px 24px;
+          background: #0B1D3A;
+          color: #FFF;
+          box-shadow: 0 -4px 18px rgba(11,29,58,0.16);
+        }
+        @media (max-width: 1024px) {
+          .order-draft-bar { left: 0; }
+        }
         .action-btn {
           display: flex; align-items: center; justify-content: center;
           width: 32px; height: 32px; border-radius: 8px; border: none;
@@ -408,7 +527,7 @@ export default function CollectionsAdminPage() {
           <h1 style={{ fontSize: "24px", fontWeight: 800, color: NAVY, margin: "0 0 4px" }}>Collections</h1>
           <p style={{ fontSize: "14px", color: "#5F5F5F", margin: 0 }}>Manage all collection categories and sub-categories</p>
         </div>
-        <button onClick={openAdd} className="gold-btn">
+        <button onClick={openAdd} disabled={orderChanged || savingOrder} className="gold-btn" title={orderChanged ? "Save or discard the pending order first" : undefined}>
           <Plus size={16} /> Add Collection
         </button>
       </div>
@@ -436,11 +555,17 @@ export default function CollectionsAdminPage() {
             <tbody>
               {filtered.map((c, i) => {
                 const isPrint = c.type === "Print";
+                const orderIndex = draftCollections.findIndex(collection => collection._id === c._id);
                 return (
                   <tr key={c._id} className="table-row" style={{ borderBottom: i < filtered.length - 1 ? `1px solid #F5F2EC` : "none" }}>
                     <td style={{ padding: "16px 18px" }}>
-                      <div style={{ fontWeight: 600, fontSize: "14px", color: NAVY }}>{c.title}</div>
-                      <div style={{ fontSize: "11px", color: "#5F5F5F", marginTop: "2px" }}>{c.slug}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        {renderOrderButtons(c, orderIndex)}
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: "14px", color: NAVY }}>{c.title}</div>
+                          <div style={{ fontSize: "11px", color: "#5F5F5F", marginTop: "2px" }}>{c.slug}</div>
+                        </div>
+                      </div>
                     </td>
                     <td style={{ padding: "16px 18px" }}>
                       <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 10px", borderRadius: "20px", background: "#FFF7E6", color: "#C9A227", border: "1.5px solid #F5DFA0" }}>
@@ -458,7 +583,7 @@ export default function CollectionsAdminPage() {
                       </span>
                     </td>
                     <td style={{ padding: "16px 18px" }}>
-                      <button onClick={() => toggleActive(c)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "10px", outline: "none" }}>
+                      <button onClick={() => toggleActive(c)} disabled={orderChanged || savingOrder} style={{ background: "none", border: "none", padding: 0, cursor: orderChanged || savingOrder ? "not-allowed" : "pointer", display: "inline-flex", alignItems: "center", gap: "10px", outline: "none", opacity: orderChanged ? 0.55 : 1 }}>
                         <div style={{ width: "42px", height: "22px", borderRadius: "11px", background: c.isActive ? "#10B981" : "#E2E8F0", position: "relative", transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)", border: `1.5px solid ${c.isActive ? "#10B981" : "#CBD5E0"}`, boxShadow: c.isActive ? "0 2px 8px rgba(16,185,129,0.2)" : "none" }}>
                           <div style={{ width: "14px", height: "14px", borderRadius: "50%", background: "#FFF", position: "absolute", top: "2.5px", left: c.isActive ? "23px" : "3px", transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)", boxShadow: "0 1px 3px rgba(11,29,58,0.15)" }} />
                         </div>
@@ -469,13 +594,13 @@ export default function CollectionsAdminPage() {
                     </td>
                     <td style={{ padding: "16px 18px" }}>
                       <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                        <Link href={`/admin/collections/${c._id}`} title="Manage sub-categories & images" className="action-btn" style={{ background: "#EFF6FF", color: "#3B82F6" }}>
+                        <Link href={`/admin/collections/${c._id}`} title={orderChanged ? "Save or discard the pending order first" : "Manage sub-categories & images"} aria-disabled={orderChanged} onClick={event => { if (orderChanged) event.preventDefault(); }} className="action-btn" style={{ background: "#EFF6FF", color: "#3B82F6", opacity: orderChanged ? 0.5 : 1, pointerEvents: orderChanged ? "none" : "auto" }}>
                           <FolderOpen size={15} />
                         </Link>
-                        <button onClick={() => openEdit(c)} className="action-btn" style={{ background: `${GOLD}15`, color: GOLD }}>
+                        <button onClick={() => openEdit(c)} disabled={orderChanged || savingOrder} className="action-btn" style={{ background: `${GOLD}15`, color: GOLD, opacity: orderChanged ? 0.5 : 1 }}>
                           <Edit2 size={15} />
                         </button>
-                        <button onClick={() => setDeleteId(c._id)} className="action-btn" style={{ background: "#FFF5F5", color: "#E53E3E" }}>
+                        <button onClick={() => setDeleteId(c._id)} disabled={orderChanged || savingOrder} className="action-btn" style={{ background: "#FFF5F5", color: "#E53E3E", opacity: orderChanged ? 0.5 : 1 }}>
                           <Trash2 size={15} />
                         </button>
                       </div>
@@ -493,15 +618,19 @@ export default function CollectionsAdminPage() {
         <div className="col-mobile-cards">
           {filtered.map((c) => {
             const isPrint = c.type === "Print";
+            const orderIndex = draftCollections.findIndex(collection => collection._id === c._id);
             return (
               <div key={c._id} className="col-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "12px" }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: "15px", color: NAVY, marginBottom: "2px" }}>{c.title}</div>
-                    <div style={{ fontSize: "11px", color: "#5F5F5F" }}>{c.slug}</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flex: 1, minWidth: 0 }}>
+                    {renderOrderButtons(c, orderIndex, true)}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: "15px", color: NAVY, marginBottom: "2px" }}>{c.title}</div>
+                      <div style={{ fontSize: "11px", color: "#5F5F5F" }}>{c.slug}</div>
+                    </div>
                   </div>
                   {/* Active toggle */}
-                  <button onClick={() => toggleActive(c)} style={{ background: "none", border: "none", padding: "4px", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                  <button onClick={() => toggleActive(c)} disabled={orderChanged || savingOrder} style={{ background: "none", border: "none", padding: "4px", cursor: orderChanged || savingOrder ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
                     <div style={{ width: "36px", height: "20px", borderRadius: "10px", background: c.isActive ? "#10B981" : "#E2E8F0", position: "relative", transition: "all 0.25s", border: `1.5px solid ${c.isActive ? "#10B981" : "#CBD5E0"}` }}>
                       <div style={{ width: "12px", height: "12px", borderRadius: "50%", background: "#FFF", position: "absolute", top: "2px", left: c.isActive ? "19px" : "2px", transition: "all 0.25s" }} />
                     </div>
@@ -520,13 +649,13 @@ export default function CollectionsAdminPage() {
 
                 {/* Actions */}
                 <div style={{ display: "flex", gap: "8px" }}>
-                  <Link href={`/admin/collections/${c._id}`} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "8px", borderRadius: "8px", background: "#EFF6FF", color: "#3B82F6", textDecoration: "none", fontSize: "12px", fontWeight: 600 }}>
+                  <Link href={`/admin/collections/${c._id}`} aria-disabled={orderChanged} onClick={event => { if (orderChanged) event.preventDefault(); }} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "8px", borderRadius: "8px", background: "#EFF6FF", color: "#3B82F6", textDecoration: "none", fontSize: "12px", fontWeight: 600, opacity: orderChanged ? 0.5 : 1, pointerEvents: orderChanged ? "none" : "auto" }}>
                     <FolderOpen size={13} /> Manage
                   </Link>
-                  <button onClick={() => openEdit(c)} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "8px", borderRadius: "8px", background: `${GOLD}15`, color: GOLD, border: "none", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}>
+                  <button onClick={() => openEdit(c)} disabled={orderChanged || savingOrder} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "8px", borderRadius: "8px", background: `${GOLD}15`, color: GOLD, border: "none", fontSize: "12px", fontWeight: 600, cursor: orderChanged || savingOrder ? "not-allowed" : "pointer", opacity: orderChanged ? 0.5 : 1 }}>
                     <Edit2 size={13} /> Edit
                   </button>
-                  <button onClick={() => setDeleteId(c._id)} style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "8px 12px", borderRadius: "8px", background: "#FFF5F5", color: "#E53E3E", border: "none", cursor: "pointer" }}>
+                  <button onClick={() => setDeleteId(c._id)} disabled={orderChanged || savingOrder} style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "8px 12px", borderRadius: "8px", background: "#FFF5F5", color: "#E53E3E", border: "none", cursor: orderChanged || savingOrder ? "not-allowed" : "pointer", opacity: orderChanged ? 0.5 : 1 }}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -626,10 +755,7 @@ export default function CollectionsAdminPage() {
           <Select label="Type *" value={form.type} onChange={val => setForm(f => ({ ...f, type: val }))} options={["Print", "Digital"]} />
           <Select label="Style *" value={form.style} onChange={val => setForm(f => ({ ...f, style: val }))} options={["Traditional", "Luxury", "Modern"]} />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-          <Input label="Count Label" id="col-count" value={form.count} onChange={e => setForm(f => ({ ...f, count: e.target.value }))} placeholder="30+ Designs" />
-          <Input label="Sort Order" id="col-sort" type="number" value={form.sortOrder} onChange={e => setForm(f => ({ ...f, sortOrder: +e.target.value }))} />
-        </div>
+        <Input label="Count Label" id="col-count" value={form.count} onChange={e => setForm(f => ({ ...f, count: e.target.value }))} placeholder="30+ Designs" />
         {error && (
           <div style={{ display: "flex", gap: "8px", alignItems: "center", background: "#FFF5F5", border: "1px solid #FED7D7", borderRadius: "8px", padding: "10px 14px", marginBottom: "16px", fontSize: "13px", color: "#C53030" }}>
             <AlertCircle size={14} /> {error}
@@ -657,6 +783,23 @@ export default function CollectionsAdminPage() {
           </div>
         </div>
       </Modal>
+
+      {orderChanged && (
+        <div className="order-draft-bar">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: "14px", fontWeight: 700 }}>Unsaved collection order</div>
+            {orderError && <div role="alert" style={{ marginTop: "4px", color: "#FCA5A5", fontSize: "12px" }}>{orderError}</div>}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0 }}>
+            <button type="button" onClick={discardOrder} disabled={savingOrder} style={{ padding: "10px 16px", border: "1px solid rgba(255,255,255,0.35)", borderRadius: 8, background: "transparent", color: "#FFF", fontWeight: 600, cursor: savingOrder ? "not-allowed" : "pointer" }}>
+              Discard
+            </button>
+            <button type="button" onClick={saveOrder} disabled={savingOrder} className="gold-btn" style={{ borderRadius: 8, padding: "10px 18px", opacity: savingOrder ? 0.7 : 1 }}>
+              {savingOrder ? "Saving…" : "Save Draft"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
