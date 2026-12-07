@@ -70,6 +70,11 @@ function slugToLabel(slug: string) {
   return slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function formatInquiryLabel(label: string) {
+  const maxLength = 14;
+  return label.length > maxLength ? `${label.slice(0, maxLength - 1).trimEnd()}…` : label;
+}
+
 export default function AdminDashboard() {
   const [data, setData] = useState<Analytics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -204,7 +209,7 @@ export default function AdminDashboard() {
             <BarChart data={data.topCollections} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="#F5F2EC" horizontal={false} />
               <XAxis type="number" tick={{ fontSize: 11, fill: "#5F5F5F" }} stroke={BORDER} />
-              <YAxis dataKey="name" type="category" tick={{ fontSize: 10, fill: "#5F5F5F" }} width={100} stroke={BORDER} />
+              <YAxis dataKey="name" type="category" tick={{ fontSize: 10, fill: "#5F5F5F" }} tickFormatter={formatInquiryLabel} width={100} stroke={BORDER} />
               <Tooltip contentStyle={{ borderRadius: "12px", border: `1px solid ${BORDER}`, fontSize: "13px" }} />
               <Bar dataKey="count" fill={GOLD} radius={[0, 8, 8, 0]} name="Inquiries" />
             </BarChart>

@@ -5,13 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
-  LayoutDashboard, FolderOpen, MessageSquare, Settings,
+  LayoutDashboard, FolderOpen, MessageSquare, Settings, Image as ImageIcon,
   LogOut, Sparkles, ChevronRight, Menu, X
 } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/collections", label: "Collections", icon: FolderOpen },
+  { href: "/admin/hero-background", label: "Hero Background", icon: ImageIcon },
   { href: "/admin/inquiries", label: "Inquiries", icon: MessageSquare },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];

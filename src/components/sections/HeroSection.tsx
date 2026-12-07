@@ -7,6 +7,7 @@ import { useTheme } from "@/components/shared/ThemeProvider";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
+import { DEFAULT_HERO_BACKGROUNDS, type HeroBackgrounds } from "@/lib/heroBackgrounds";
 
 /* ─── Icons ─── */
 function IconCustomize() {
@@ -38,6 +39,22 @@ export default function HeroSection() {
   const [p1, setP1] = useState(false);
   const [p2, setP2] = useState(false);
   const [p3, setP3] = useState(false);
+  const [heroBackgrounds, setHeroBackgrounds] = useState(DEFAULT_HERO_BACKGROUNDS);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/hero-background", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Failed to load hero backgrounds");
+        const data = (await res.json()) as { backgrounds?: HeroBackgrounds };
+        if (active && data.backgrounds) setHeroBackgrounds(data.backgrounds);
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load hero backgrounds:", error);
+      });
+
+    return () => { active = false; };
+  }, []);
 
   useGSAP(() => {
     const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
@@ -331,25 +348,25 @@ export default function HeroSection() {
 
         {/* Desktop ≥1280: hero-bg.webp, cover, right center */}
         <div className="hbg-desktop" style={{ position: "absolute", inset: 0 }}>
-          <Image src="/hero-bg.webp" alt="" aria-hidden fill priority sizes="100vw"
+          <Image src={heroBackgrounds.desktop.url} alt="" aria-hidden fill priority sizes="100vw"
             style={{ objectFit: "cover", objectPosition: "right center" }} />
         </div>
 
         {/* Tablet landscape 1024–1279: hero-tablet-landscape-bg.webp, cover, 80% center */}
         <div className="hbg-tablet-l" style={{ position: "absolute", inset: 0 }}>
-          <Image src="/hero-tablet-landscape-bg.webp" alt="" aria-hidden fill sizes="100vw"
+          <Image src={heroBackgrounds.tabletLandscape.url} alt="" aria-hidden fill sizes="100vw"
             style={{ objectFit: "cover", objectPosition: "80% center" }} />
         </div>
 
         {/* Tablet portrait 600–1023: hero-tablet-bg.webp, contain, center bottom */}
         <div className="hbg-tablet-p" style={{ position: "absolute", inset: 0 }}>
-          <Image src="/hero-tablet-bg.webp" alt="" aria-hidden fill sizes="100vw"
+          <Image src={heroBackgrounds.tabletPortrait.url} alt="" aria-hidden fill sizes="100vw"
             style={{ objectFit: "contain", objectPosition: "center bottom" }} />
         </div>
 
         {/* Mobile <600: hero-mobile-bg.webp, contain, center bottom */}
         <div className="hbg-mobile" style={{ position: "absolute", inset: 0 }}>
-          <Image src="/hero-mobile-bg.webp" alt="" aria-hidden fill sizes="100vw"
+          <Image src={heroBackgrounds.mobile.url} alt="" aria-hidden fill sizes="100vw"
             style={{ objectFit: "contain", objectPosition: "center bottom" }} />
         </div>
       </div>
