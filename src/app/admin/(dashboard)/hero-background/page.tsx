@@ -14,6 +14,7 @@ import {
 const GOLD = "#C9A227";
 const NAVY = "#0B1D3A";
 const BORDER = "#E7DFD4";
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 type Status = { type: "success" | "error"; message: string } | null;
 
@@ -82,6 +83,14 @@ export default function HeroBackgroundAdminPage() {
   );
 
   const handleUpload = async (variant: HeroBackgroundVariant, file: File) => {
+    if (file.size === 0 || file.size > MAX_FILE_SIZE) {
+      setStatus({
+        type: "error",
+        message: "Choose an image larger than 0 bytes and no larger than 10 MB.",
+      });
+      return;
+    }
+
     setUploadingVariant(variant);
     setStatus(null);
     try {
