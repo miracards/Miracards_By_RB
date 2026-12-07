@@ -30,13 +30,29 @@ export default function GalleryClient() {
 
   const dk = theme === "dark";
 
+  function openItem(item: GalleryItem) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("design", item.id);
+    window.history.pushState(null, "", url);
+    setSelectedItem(item);
+  }
+
+  function closeItem() {
+    setSelectedItem(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("design")) {
+      url.searchParams.delete("design");
+      window.history.replaceState(null, "", url);
+    }
+  }
+
   useEffect(() => {
     async function fetchGallery() {
       try {
         const res = await fetch("/api/images");
         const data = await res.json();
         if (data.images) {
-          const mapped = data.images.map((img: any, idx: number) => ({
+          const mapped: GalleryItem[] = data.images.map((img: any, idx: number) => ({
             id: img._id,
             title: img.title || `Design #${idx + 1}`,
             category: img.collectionId?.title || "Wedding Invitation",
@@ -46,6 +62,10 @@ export default function GalleryClient() {
             details: img.details || "Luxury handcrafted design suite.",
           }));
           setItems(mapped);
+          const designId = new URLSearchParams(window.location.search).get("design");
+          if (designId) {
+            setSelectedItem(mapped.find(item => item.id === designId) ?? null);
+          }
         }
       } catch (err) {
         console.error("Failed to fetch gallery:", err);
@@ -70,6 +90,15 @@ export default function GalleryClient() {
   }, []);
 
   useEffect(() => {
+    const syncSelectedItem = () => {
+      const designId = new URLSearchParams(window.location.search).get("design");
+      setSelectedItem(designId ? items.find(item => item.id === designId) ?? null : null);
+    };
+    window.addEventListener("popstate", syncSelectedItem);
+    return () => window.removeEventListener("popstate", syncSelectedItem);
+  }, [items]);
+
+  useEffect(() => {
     if (selectedItem) {
       document.body.style.overflow = "hidden";
     } else {
@@ -81,13 +110,15 @@ export default function GalleryClient() {
   }, [selectedItem]);
 
   // ── Quick inquiry: save to DB then open WhatsApp ───────────────────────────
-  async function handleInquire(item: any) {
+  async function handleInquire(item: GalleryItem) {
+    const designUrl = new URL(window.location.href);
+    designUrl.searchParams.set("design", item.id);
     const waText = encodeURIComponent(
       `Hi Mira Cards, I'm interested in inquiring about this design:\n\n` +
       `*Collection:* Gallery (${item.category})\n` +
       `*Design:* ${item.title}\n` +
       `*Details:* ${item.details || ""}\n` +
-      `*Link:* ${typeof window !== "undefined" ? window.location.href : ""}`
+      `*Link:* ${designUrl.toString()}`
     );
     // Persist (fire-and-forget)
     fetch("/api/inquiries", {
@@ -222,7 +253,7 @@ export default function GalleryClient() {
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.25 }}
                 key={item.id}
-                onClick={() => setSelectedItem(item)}
+                onClick={() => openItem(item)}
               className="card-glass-ios"
               style={{
                 overflow: "hidden",
@@ -406,83 +437,69 @@ export default function GalleryClient() {
               padding: "1.5rem 1.25rem",
               overflowY: "auto",
             }}
-            onClick={() => setSelectedItem(null)}
+            onClick={closeItem}
           >
-            {/* Close button (top right of screen) */}
-            <button
-              onClick={() => setSelectedItem(null)}
-              style={{
-                position: "absolute",
-                top: "1.5rem",
-                right: "1.5rem",
-                background: "none",
-                border: "none",
-                color: "#ffffff",
-                cursor: "pointer",
-                transition: "transform 200ms ease",
-              }}
-              className="hidden md:block"
-              onMouseEnter={(e) => { e.currentTarget.style.transform = "scale(1.1)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
-              aria-label="Close lightbox"
-            >
-              <X size={32} />
-            </button>
-
             {/* Modal Card */}
             <motion.div
               initial={{ scale: 0.92, y: 15 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.92, y: 15 }}
               transition={{ type: "spring", damping: 25, stiffness: 350 }}
-              className="lg:grid-cols-2 glass-ios"
+              className="gallery-modal-card"
               style={{
                 position: "relative",
-                maxWidth: "1000px",
+                maxWidth: "1100px",
                 width: "100%",
                 borderRadius: "24px",
                 overflow: "hidden",
                 display: "grid",
-                gridTemplateColumns: "1fr",
                 margin: "auto",
+                maxHeight: "88vh",
+                background: dk ? "#111827" : "#FFFEFC",
+                color: dk ? "#F7FAFC" : "#0B1D3A",
+                border: `1px solid ${dk ? "rgba(255,255,255,0.14)" : "rgba(11,29,58,0.12)"}`,
+                boxShadow: "0 24px 80px rgba(0,0,0,0.35)",
               }}
               onClick={(e) => e.stopPropagation()}
             >
               <style>{`
-                .modal-media-container {
-                  width: 100%;
-                  height: auto;
-                   aspect-ratio: ${
-                    selectedItem.category === "Vastupujan Invitation" ? "9/16" :
-                    selectedItem.category === "Wedding Invitation" ? "1/1" :
-                    "4/3"
-                  };
+                .gallery-modal-card {
+                  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
                 }
-                .modal-details-container {
+                .gallery-modal-media-container {
+                  width: 100%;
+                  height: min(78vh, 680px);
+                  min-height: 380px;
+                  background: ${dk ? "#0B1220" : "#F2EEE7"};
+                }
+                .gallery-modal-details-container {
                   display: flex;
                   flex-direction: column;
                   justify-content: center;
-                  padding: 2.25rem 1.75rem;
+                  min-width: 0;
+                  overflow-y: auto;
+                  padding: 2.5rem;
                 }
-                @media (min-width: 640px) {
-                  .modal-details-container {
-                    padding: 2.5rem !important;
+                @media (max-width: 767px) {
+                  .gallery-modal-card {
+                    grid-template-columns: minmax(0, 1fr);
+                    max-height: 90vh;
+                    overflow-y: auto !important;
                   }
-                }
-                @media (min-width: 1024px) {
-                  .modal-media-container {
-                    height: 600px !important;
-                    aspect-ratio: auto !important;
+                  .gallery-modal-media-container {
+                    height: min(42vh, 360px);
+                    min-height: 220px;
                   }
-                  .modal-details-container {
-                    padding: 3rem !important;
+                  .gallery-modal-details-container {
+                    overflow-y: visible;
+                    padding: 1.75rem 1.5rem;
                   }
                 }
               `}</style>
 
               {/* Close button on card */}
               <button
-                onClick={() => setSelectedItem(null)}
+                onClick={closeItem}
                 style={{
                   position: "absolute",
                   top: "1rem",
@@ -518,7 +535,7 @@ export default function GalleryClient() {
                   justifyContent: "center",
                   overflow: "hidden",
                 }}
-                className="modal-media-container"
+                className="gallery-modal-media-container"
               >
                 {selectedItem.image.endsWith(".mp4") ? (
                   <video
@@ -528,10 +545,8 @@ export default function GalleryClient() {
                     muted
                     playsInline
                     style={{
-                      maxWidth: "100%",
-                      maxHeight: "100%",
-                      width: "auto",
-                      height: "auto",
+                      width: "100%",
+                      height: "100%",
                       objectFit: "contain",
                       display: "block",
                     }}
@@ -553,11 +568,7 @@ export default function GalleryClient() {
                       fill
                       sizes="100vw"
                       style={{
-                        objectFit: 
-                          selectedItem.category === "Wedding Invitation" || 
-                          selectedItem.category === "Babyshower Invitation"
-                            ? "contain"
-                            : "cover",
+                        objectFit: "contain",
                       }}
                     />
                   </div>
@@ -565,7 +576,7 @@ export default function GalleryClient() {
               </div>
 
               {/* Modal Details */}
-              <div className="modal-details-container">
+              <div className="gallery-modal-details-container">
                 <span
                   style={{
                     fontFamily: "var(--font-alt), sans-serif",
@@ -585,7 +596,7 @@ export default function GalleryClient() {
                     fontFamily: "var(--font-display), serif",
                     fontSize: "1.75rem",
                     fontWeight: 400,
-                    color: "var(--text)",
+                    color: dk ? "#F7FAFC" : "#0B1D3A",
                     margin: "0 0 1rem 0",
                     lineHeight: 1.25,
                   }}
@@ -596,7 +607,7 @@ export default function GalleryClient() {
                   style={{
                     fontFamily: "var(--font-body), sans-serif",
                     fontSize: "0.875rem",
-                    color: "var(--text-muted)",
+                    color: dk ? "#CBD5E1" : "#4B5563",
                     lineHeight: 1.6,
                     marginBottom: "1.5rem",
                     margin: "0 0 1.5rem 0",
@@ -608,7 +619,7 @@ export default function GalleryClient() {
                 {/* Features list */}
                 <div
                   style={{
-                    borderTop: "1px solid var(--glass-border)",
+                    borderTop: `1px solid ${dk ? "rgba(255,255,255,0.16)" : "rgba(11,29,58,0.14)"}`,
                     paddingTop: "1.25rem",
                     marginBottom: "2rem",
                   }}
@@ -626,7 +637,7 @@ export default function GalleryClient() {
                     >
                       Materials Used
                     </span>
-                    <span style={{ fontFamily: "var(--font-body)", fontSize: "0.8125rem", color: "var(--text)" }}>
+                    <span style={{ fontFamily: "var(--font-body)", fontSize: "0.8125rem", color: dk ? "#E5E7EB" : "#1F2937" }}>
                       {selectedItem.materials}
                     </span>
                   </div>
@@ -643,7 +654,7 @@ export default function GalleryClient() {
                     >
                       Print Methods
                     </span>
-                    <span style={{ fontFamily: "var(--font-body)", fontSize: "0.8125rem", color: "var(--text)" }}>
+                    <span style={{ fontFamily: "var(--font-body)", fontSize: "0.8125rem", color: dk ? "#E5E7EB" : "#1F2937" }}>
                       {selectedItem.printing}
                     </span>
                   </div>

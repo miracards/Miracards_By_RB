@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTheme } from "@/components/shared/ThemeProvider";
-import { ArrowRight, Filter } from "lucide-react";
+import { ArrowRight, Filter, Image as ImageIcon } from "lucide-react";
 import { CollectionsPageSkeleton } from "@/components/shared/Skeleton";
 
 const S3_BASE = process.env.NEXT_PUBLIC_S3_BASE_URL || "https://mira-cards.s3.eu-north-1.amazonaws.com";
@@ -271,14 +271,21 @@ function CollectionsContent() {
               >
 
                 {/* Cover Image */}
-                <div style={{ position: "relative", width: "100%", height: "240px", overflow: "hidden" }}>
-                  <Image
-                    src={col.image}
-                    alt={col.title}
-                    fill
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    style={{ objectFit: "cover", transition: "transform 0.5s ease" }}
-                  />
+                <div style={{ position: "relative", width: "100%", height: "280px", overflow: "hidden", background: dk ? "#111827" : "#F5F2EC" }}>
+                  {col.image ? (
+                    <Image
+                      src={col.image}
+                      alt={col.title}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      style={{ objectFit: "cover", transition: "transform 0.5s ease" }}
+                    />
+                  ) : (
+                    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", color: dk ? "#A0AEC0" : "#718096" }}>
+                      <ImageIcon size={28} strokeWidth={1.5} />
+                      <span style={{ fontSize: "12px" }}>No cover image</span>
+                    </div>
+                  )}
                   <div
                     className="glass-ios"
                     style={{
