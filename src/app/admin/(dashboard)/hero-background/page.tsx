@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
-import { AlertCircle, CheckCircle, Image as ImageIcon, RotateCcw, Save, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle, Image as ImageIcon, RotateCcw, Save, Upload, X } from "lucide-react";
 import {
   DEFAULT_HERO_BACKGROUNDS,
   HERO_BACKGROUND_VARIANTS,
@@ -17,6 +17,23 @@ const BORDER = "#E7DFD4";
 
 type Status = { type: "success" | "error"; message: string } | null;
 
+async function readJsonResponse<T>(response: Response, action: string): Promise<T> {
+  const body = await response.text();
+  try {
+    return JSON.parse(body) as T;
+  } catch {
+    if (response.redirected) {
+      throw new Error("Your admin session may have expired. Sign in again and retry.");
+    }
+    if (response.status === 413 && action === "Image upload") {
+      throw new Error("The server rejected this image because it is too large. Compress it or choose a smaller image.");
+    }
+    throw new Error(
+      `${action} failed with an unexpected server response (HTTP ${response.status}). Refresh the page and retry.`,
+    );
+  }
+}
+
 export default function HeroBackgroundAdminPage() {
   const [savedBackgrounds, setSavedBackgrounds] = useState<HeroBackgrounds>(DEFAULT_HERO_BACKGROUNDS);
   const [draftBackgrounds, setDraftBackgrounds] = useState<HeroBackgrounds>(DEFAULT_HERO_BACKGROUNDS);
@@ -26,11 +43,20 @@ export default function HeroBackgroundAdminPage() {
   const [status, setStatus] = useState<Status>(null);
 
   useEffect(() => {
+    if (!status) return;
+    const timeout = window.setTimeout(() => setStatus(null), status.type === "error" ? 8000 : 4000);
+    return () => window.clearTimeout(timeout);
+  }, [status]);
+
+  useEffect(() => {
     let active = true;
     fetch("/api/hero-background", { cache: "no-store" })
       .then(async (res) => {
-        if (!res.ok) throw new Error("Unable to load saved hero images.");
-        const data = (await res.json()) as { backgrounds?: HeroBackgrounds };
+        const data = await readJsonResponse<{ backgrounds?: HeroBackgrounds; error?: string }>(
+          res,
+          "Loading hero images",
+        );
+        if (!res.ok) throw new Error(data.error ?? "Unable to load saved hero images.");
         if (active && data.backgrounds) {
           setSavedBackgrounds(data.backgrounds);
           setDraftBackgrounds(data.backgrounds);
@@ -64,7 +90,10 @@ export default function HeroBackgroundAdminPage() {
       formData.append("variant", variant);
 
       const res = await fetch("/api/admin/hero-background/upload", { method: "POST", body: formData });
-      const data = (await res.json()) as { image?: HeroBackgroundAsset; error?: string };
+      const data = await readJsonResponse<{ image?: HeroBackgroundAsset; error?: string }>(
+        res,
+        "Image upload",
+      );
       if (!res.ok || !data.image) {
         throw new Error(data.error ?? "Image upload failed.");
       }
@@ -75,7 +104,11 @@ export default function HeroBackgroundAdminPage() {
     } catch (error) {
       setStatus({
         type: "error",
-        message: error instanceof Error ? error.message : "Image upload failed. Please try again.",
+        message: error instanceof TypeError
+          ? "Could not reach the image upload service. Check your connection and try again."
+          : error instanceof Error
+            ? error.message
+            : "Image upload failed. Please try again.",
       });
     } finally {
       setUploadingVariant(null);
@@ -91,7 +124,10 @@ export default function HeroBackgroundAdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ backgrounds: draftBackgrounds }),
       });
-      const data = (await res.json()) as { backgrounds?: HeroBackgrounds; error?: string };
+      const data = await readJsonResponse<{ backgrounds?: HeroBackgrounds; error?: string }>(
+        res,
+        "Saving hero images",
+      );
       if (!res.ok || !data.backgrounds) {
         throw new Error(data.error ?? "Could not save hero backgrounds.");
       }
@@ -187,20 +223,34 @@ export default function HeroBackgroundAdminPage() {
         <div
           role={status.type === "error" ? "alert" : "status"}
           style={{
+            position: "fixed",
+            top: 20,
+            right: 16,
+            zIndex: 1100,
+            width: "min(420px, calc(100vw - 32px))",
             display: "flex",
-            alignItems: "center",
-            gap: 8,
+            alignItems: "flex-start",
+            gap: 10,
             padding: "12px 16px",
-            marginBottom: 20,
             borderRadius: 10,
             border: `1px solid ${status.type === "error" ? "#FED7D7" : "#BBF7D0"}`,
             background: status.type === "error" ? "#FFF5F5" : "#F0FDF4",
             color: status.type === "error" ? "#C53030" : "#047857",
             fontSize: 13,
+            lineHeight: 1.45,
+            boxShadow: "0 8px 28px rgba(11,29,58,0.16)",
           }}
         >
-          {status.type === "error" ? <AlertCircle size={16} /> : <CheckCircle size={16} />}
-          {status.message}
+          {status.type === "error" ? <AlertCircle size={18} /> : <CheckCircle size={18} />}
+          <span style={{ flex: 1 }}>{status.message}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setStatus(null)}
+            style={{ display: "inline-flex", padding: 0, border: 0, background: "transparent", color: "inherit", cursor: "pointer" }}
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
 
